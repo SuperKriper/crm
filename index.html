@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#2563eb" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <title>Mini CRM</title>
+  <link rel="manifest" href="manifest.json" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --bg: #f3f4f6;
+      --card: #ffffff;
+      --text: #111827;
+      --muted: #6b7280;
+      --primary: #2563eb;
+      --danger: #dc2626;
+      --warn: #d97706;
+      --ok: #16a34a;
+      --border: #e5e7eb;
+    }
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 16px; }
+    .container { max-width: 960px; margin: 0 auto; }
+    .hidden { display: none !important; }
+
+    /* Экран входа */
+    .auth-box {
+      max-width: 380px; margin: 64px auto; background: var(--card);
+      padding: 24px; border-radius: 14px; border: 1px solid var(--border);
+      display: flex; flex-direction: column; gap: 12px;
+    }
+    .auth-box h1 { margin: 0 0 4px; font-size: 1.4rem; text-align: center; }
+    .error-msg { color: var(--danger); font-size: 0.85rem; min-height: 18px; }
+
+    header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 16px; }
+    .title-group { display: flex; align-items: center; gap: 10px; }
+    h1 { margin: 0; font-size: 1.4rem; }
+    .sync-pill { font-size: 0.78rem; padding: 3px 9px; border-radius: 999px; background: #dcfce7; color: var(--ok); font-weight: 600; }
+    .sync-pill.saving { background: #fef3c7; color: var(--warn); }
+    .sync-pill.err { background: #fee2e2; color: var(--danger); }
+    .header-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+    button, input, select, textarea {
+      font-size: 16px; border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; background: #fff;
+    }
+    button { cursor: pointer; font-weight: 500; }
+    .btn-primary { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .btn-danger { color: var(--danger); border-color: #fecaca; background: #fef2f2; }
+    .btn-sm { padding: 5px 10px; font-size: 0.85rem; }
+
+    .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 16px; }
+    .stat-box { background: var(--card); padding: 12px; border-radius: 10px; text-align: center; border: 1px solid var(--border); }
+    .stat-num { font-size: 1.3rem; font-weight: 700; }
+    .stat-label { font-size: 0.8rem; color: var(--muted); }
+
+    .panel { background: var(--card); padding: 16px; border-radius: 12px; border: 1px solid var(--border); margin-bottom: 16px; }
+    .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+    .form-grid textarea { grid-column: 1 / -1; min-height: 60px; resize: vertical; }
+
+    .toolbar { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 16px; }
+    .toolbar input { flex: 1; min-width: 200px; }
+
+    .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+    .card-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+    .client-name { font-weight: 700; font-size: 1.05rem; }
+    .client-contact { font-size: 0.85rem; color: var(--muted); word-break: break-word; }
+    .project-title { font-weight: 600; background: #f9fafb; padding: 8px; border-radius: 8px; border-left: 3px solid var(--primary); }
+
+    .meta-row { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 0.85rem; }
+    .badge { padding: 3px 8px; border-radius: 999px; font-weight: 600; font-size: 0.78rem; }
+    .badge-overdue { background: #fee2e2; color: var(--danger); }
+    .badge-soon { background: #fef3c7; color: var(--warn); }
+    .badge-ok { background: #dcfce7; color: var(--ok); }
+    .badge-neutral { background: #e5e7eb; color: #374151; }
+
+    .section-title { font-size: 0.8rem; font-weight: 700; color: var(--muted); text-transform: uppercase; margin-bottom: 4px; }
+    .subtask-list, .note-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; }
+    .subtask-item { display: flex; align-items: center; gap: 8px; font-size: 0.92rem; }
+    .subtask-item input[type="checkbox"] { width: 18px; height: 18px; }
+    .subtask-item.done span { text-decoration: line-through; color: var(--muted); }
+    .note-item { background: #f9fafb; padding: 6px 8px; border-radius: 6px; font-size: 0.9rem; }
+    .note-date { font-size: 0.72rem; color: var(--muted); display: block; margin-bottom: 2px; }
+
+    .inline-add { display: flex; gap: 6px; margin-top: 6px; }
+    .inline-add input { flex: 1; padding: 6px 8px; font-size: 0.9rem; }
+    .empty { text-align: center; color: var(--muted); padding: 32px; }
+  </style>
+</head>
+<body>
+
+  <!-- Экран входа -->
+  <div id="authView" class="auth-box hidden">
+    <h1>Вход в Mini CRM</h1>
+    <form id="loginForm" onsubmit="signIn(event)" style="display:flex;flex-direction:column;gap:10px;">
+      <input id="authEmail" type="email" placeholder="Email из Supabase" required autocomplete="email" />
+      <input id="authPassword" type="password" placeholder="Пароль" required autocomplete="current-password" />
+      <button type="submit" class="btn-primary">Войти</button>
+    </form>
+    <div id="authError" class="error-msg"></div>
+  </div>
+
+  <!-- Основной интерфейс -->
+  <div id="appView" class="container hidden">
+    <header>
+      <div class="title-group">
+        <h1>Mini CRM</h1>
+        <span id="syncPill" class="sync-pill">Синхронизировано</span>
+      </div>
+      <div class="header-actions">
+        <button class="btn-sm" onclick="loadRecords()">Обновить</button>
+        <button class="btn-sm" onclick="exportData()">Экспорт</button>
+        <button class="btn-sm" onclick="document.getElementById('importFile').click()">Импорт</button>
+        <input id="importFile" type="file" accept=".json" style="display:none" onchange="importData(event)" />
+        <button class="btn-sm btn-danger" onclick="signOut()">Выйти</button>
+      </div>
+    </header>
+
+    <div class="stats">
+      <div class="stat-box"><div class="stat-num" id="statTotal">0</div><div class="stat-label">Всего</div></div>
+      <div class="stat-box"><div class="stat-num" id="statActive">0</div><div class="stat-label">В работе</div></div>
+      <div class="stat-box"><div class="stat-num" id="statOverdue" style="color:var(--danger)">0</div><div class="stat-label">Просрочено</div></div>
+    </div>
+
+    <div class="panel">
+      <form id="addForm" class="form-grid" onsubmit="addRecord(event)">
+        <input id="fClient" placeholder="Имя клиента / компания *" required />
+        <input id="fContact" placeholder="Телефон, Telegram или Email" />
+        <input id="fProject" placeholder="Работа / проект *" required />
+        <input id="fDeadline" type="date" required />
+        <textarea id="fNote" placeholder="Первичная заметка (необязательно)"></textarea>
+        <button type="submit" class="btn-primary">Добавить клиента</button>
+      </form>
+    </div>
+
+    <div class="toolbar">
+      <input id="searchInput" placeholder="Поиск по клиенту, проекту или заметкам..." oninput="render()" />
+      <select id="statusFilter" onchange="render()">
+        <option value="all">Все статусы</option>
+        <option value="new">Новый</option>
+        <option value="progress">В работе</option>
+        <option value="review">На проверке</option>
+        <option value="done">Сдан</option>
+      </select>
+    </div>
+
+    <div id="cards" class="cards"></div>
+  </div>
+
+  <script>
+    // === ВСТАВЬТЕ ВАШИ ДАННЫЕ ИЗ SUPABASE (Project Settings -> API Keys) ===
+    const SUPABASE_URL = 'https://ВАШ_ПРОЕКТ.supabase.co';
+    const SUPABASE_KEY = 'sb_publishable_ВАШ_КЛЮЧ';
+    // ======================================================================
+
+    const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+    let currentUser = null;
+    let records = [];
+    let realtimeChannel = null;
+
+    function setSyncState(text, type = '') {
+      const el = document.getElementById('syncPill');
+      el.textContent = text;
+      el.className = 'sync-pill ' + type;
+    }
+
+    function esc(str = '') {
+      return String(str).replace(/[&<>"']/g, s => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[s]));
+    }
+
+    async function init() {
+      if (SUPABASE_URL.includes('ВАШ_ПРОЕКТ') || SUPABASE_KEY.includes('ВАШ_КЛЮЧ')) {
+        document.getElementById('authView').classList.remove('hidden');
+        document.getElementById('authError').textContent = 'Вставьте SUPABASE_URL и SUPABASE_KEY в файл index.html.';
+        return;
+      }
+      const { data: { session } } = await db.auth.getSession();
+      handleSession(session);
+      db.auth.onAuthStateChange((_event, session) => handleSession(session));
+    }
+
+    function handleSession(session) {
+      currentUser = session ? session.user : null;
+      document.getElementById('authView').classList.toggle('hidden', !!currentUser);
+      document.getElementById('appView').classList.toggle('hidden', !currentUser);
+
+      if (currentUser) {
+        loadRecords();
+        startRealtime();
+      } else {
+        records = [];
+        if (realtimeChannel) { db.removeChannel(realtimeChannel); realtimeChannel = null; }
+      }
+    }
+
+    async function signIn(e) {
+      e.preventDefault();
+      const errEl = document.getElementById('authError');
+      errEl.textContent = 'Вход...';
+      const { error } = await db.auth.signInWithPassword({
+        email: document.getElementById('authEmail').value.trim(),
+        password: document.getElementById('authPassword').value
+      });
+      errEl.textContent = error ? 'Ошибка входа: ' + error.message : '';
+    }
+
+    async function signOut() {
+      await db.auth.signOut();
+    }
+
+    function startRealtime() {
+      if (realtimeChannel) db.removeChannel(realtimeChannel);
+      realtimeChannel = db
+        .channel('crm-sync')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'crm_records' }, () => loadRecords())
+        .subscribe();
+    }
+
+    // При возврате в приложение на iPhone сразу подтягиваем свежие данные
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && currentUser) loadRecords();
+    });
+
+    async function loadRecords() {
+      setSyncState('Обновление...', 'saving');
+      const { data, error } = await db
+        .from('crm_records')
+        .select('*')
+        .order('created_at', { ascending: false });
+
+      if (error) {
+        setSyncState('Ошибка сети', 'err');
+        return;
+      }
+      records = data || [];
+      setSyncState('Синхронизировано');
+      render();
+    }
+
+    async function addRecord(e) {
+      e.preventDefault();
+      setSyncState('Сохранение...', 'saving');
+      const noteText = document.getElementById('fNote').value.trim();
+      const now = new Date().toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short' });
+      const newRec = {
+        id: Date.now().toString(),
+        user_id: currentUser.id,
+        client: document.getElementById('fClient').value.trim(),
+        contact: document.getElementById('fContact').value.trim(),
+        project: document.getElementById('fProject').value.trim(),
+        deadline: document.getElementById('fDeadline').value,
+        status: 'progress',
+        tasks: [],
+        notes: noteText ? [{ id: Date.now(), date: now, text: noteText }] : []
+      };
+
+      const { error } = await db.from('crm_records').insert(newRec);
+      if (error) { setSyncState('Ошибка сохранения', 'err'); alert(error.message); return; }
+      e.target.reset();
+      await loadRecords();
+    }
+
+    async function patchRecord(id, patch) {
+      setSyncState('Сохранение...', 'saving');
+      const { error } = await db.from('crm_records').update(patch).eq('id', id);
+      if (error) { setSyncState('Ошибка сохранения', 'err'); alert(error.message); return; }
+      const idx = records.findIndex(r => r.id === id);
+      if (idx !== -1) records[idx] = { ...records[idx], ...patch };
+      setSyncState('Синхронизировано');
+      render();
+    }
+
+    async function deleteRecord(id) {
+      if (!confirm('Удалить карточку клиента?')) return;
+      setSyncState('Удаление...', 'saving');
+      const { error } = await db.from('crm_records').delete().eq('id', id);
+      if (error) { setSyncState('Ошибка удаления', 'err'); return; }
+      records = records.filter(r => r.id !== id);
+      setSyncState('Синхронизировано');
+      render();
+    }
+
+    function updateStatus(id, status) {
+      patchRecord(id, { status });
+    }
+
+    function addTask(id) {
+      const input = document.getElementById('task-' + id);
+      const text = input.value.trim();
+      if (!text) return;
+      const rec = records.find(r => r.id === id);
+      const tasks = [...(rec.tasks || []), { id: Date.now(), text, done: false }];
+      patchRecord(id, { tasks });
+    }
+
+    function toggleTask(recId, taskId) {
+      const rec = records.find(r => r.id === recId);
+      const tasks = (rec.tasks || []).map(t => t.id === taskId ? { ...t, done: !t.done } : t);
+      patchRecord(recId, { tasks });
+    }
+
+    function addNote(id) {
+      const input = document.getElementById('note-' + id);
+      const text = input.value.trim();
+      if (!text) return;
+      const rec = records.find(r => r.id === id);
+      const now = new Date().toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short' });
+      const notes = [{ id: Date.now(), date: now, text }, ...(rec.notes || [])];
+      patchRecord(id, { notes });
+    }
+
+    function getDeadlineBadge(deadline, status) {
+      if (status === 'done') return '<span class="badge badge-ok">Сдано</span>';
+      if (!deadline) return '';
+      const today = new Date(); today.setHours(0,0,0,0);
+      const target = new Date(deadline + 'T00:00:00');
+      const diffDays = Math.round((target - today) / 86400000);
+      if (diffDays < 0) return `<span class="badge badge-overdue">Просрочено на ${Math.abs(diffDays)} дн.</span>`;
+      if (diffDays === 0) return '<span class="badge badge-overdue">Сдача сегодня</span>';
+      if (diffDays <= 3) return `<span class="badge badge-soon">Осталось ${diffDays} дн.</span>`;
+      return `<span class="badge badge-neutral">До ${deadline}</span>`;
+    }
+
+    function render() {
+      const query = document.getElementById('searchInput').value.toLowerCase();
+      const filter = document.getElementById('statusFilter').value;
+      const today = new Date(); today.setHours(0,0,0,0);
+
+      document.getElementById('statTotal').textContent = records.length;
+      document.getElementById('statActive').textContent = records.filter(r => r.status !== 'done').length;
+      document.getElementById('statOverdue').textContent = records.filter(r =>
+        r.status !== 'done' && r.deadline && new Date(r.deadline + 'T00:00:00') < today
+      ).length;
+
+      const filtered = records
+        .filter(r => filter === 'all' || r.status === filter)
+        .filter(r => {
+          const blob = [r.client, r.contact, r.project, ...(r.notes || []).map(n => n.text)].join(' ').toLowerCase();
+          return blob.includes(query);
+        })
+        .sort((a, b) => (a.status === 'done') - (b.status === 'done') || (a.deadline || '9999').localeCompare(b.deadline || '9999'));
+
+      const container = document.getElementById('cards');
+      if (!filtered.length) {
+        container.innerHTML = '<div class="empty">Записей пока нет. Добавьте первого клиента выше.</div>';
+        return;
+      }
+
+      container.innerHTML = filtered.map(r => `
+        <div class="card">
+          <div class="card-top">
+            <div>
+              <div class="client-name">${esc(r.client)}</div>
+              <div class="client-contact">${esc(r.contact || 'Контакты не указаны')}</div>
+            </div>
+            <button class="btn-danger btn-sm" onclick="deleteRecord('${r.id}')">Удалить</button>
+          </div>
+
+          <div class="project-title">${esc(r.project)}</div>
+
+          <div class="meta-row">
+            ${getDeadlineBadge(r.deadline, r.status)}
+            <select onchange="updateStatus('${r.id}', this.value)">
+              <option value="new" ${r.status==='new'?'selected':''}>Новый</option>
+              <option value="progress" ${r.status==='progress'?'selected':''}>В работе</option>
+              <option value="review" ${r.status==='review'?'selected':''}>На проверке</option>
+              <option value="done" ${r.status==='done'?'selected':''}>Сдан</option>
+            </select>
+          </div>
+
+          <div>
+            <div class="section-title">Задачи</div>
+            <ul class="subtask-list">
+              ${(r.tasks || []).map(t => `
+                <li class="subtask-item ${t.done ? 'done' : ''}">
+                  <input type="checkbox" ${t.done ? 'checked' : ''} onchange="toggleTask('${r.id}', ${t.id})" />
+                  <span>${esc(t.text)}</span>
+                </li>
+              `).join('')}
+            </ul>
+            <div class="inline-add">
+              <input id="task-${r.id}" placeholder="Новая задача..." onkeydown="if(event.key==='Enter')addTask('${r.id}')" />
+              <button class="btn-sm" onclick="addTask('${r.id}')">+</button>
+            </div>
+          </div>
+
+          <div>
+            <div class="section-title">Заметки</div>
+            <ul class="note-list">
+              ${(r.notes || []).map(n => `
+                <li class="note-item"><span class="note-date">${esc(n.date)}</span>${esc(n.text)}</li>
+              `).join('')}
+            </ul>
+            <div class="inline-add">
+              <input id="note-${r.id}" placeholder="Дополнить заметку..." onkeydown="if(event.key==='Enter')addNote('${r.id}')" />
+              <button class="btn-sm" onclick="addNote('${r.id}')">+</button>
+            </div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function exportData() {
+      const blob = new Blob([JSON.stringify(records, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `crm-backup-${new Date().toISOString().slice(0,10)}.json`;
+      a.click();
+    }
+
+    async function importData(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = async () => {
+        try {
+          const parsed = JSON.parse(reader.result);
+          if (!Array.isArray(parsed)) return;
+          setSyncState('Импорт...', 'saving');
+          const rows = parsed.map(r => ({
+            id: String(r.id || Date.now() + Math.random()),
+            user_id: currentUser.id,
+            client: r.client || 'Без имени',
+            contact: r.contact || '',
+            project: r.project || 'Без названия',
+            deadline: r.deadline || '',
+            status: r.status || 'progress',
+            tasks: r.tasks || [],
+            notes: r.notes || []
+          }));
+          const { error } = await db.from('crm_records').upsert(rows);
+          if (error) throw error;
+          await loadRecords();
+        } catch (err) {
+          setSyncState('Ошибка импорта', 'err');
+          alert('Не удалось импортировать файл: ' + err.message);
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
+    init();
+  </script>
+</body>
+</html>
